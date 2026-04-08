@@ -1,0 +1,1016 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+  <title>StegaVault — Forensic Steganography Toolkit</title>
+  <style>
+    /* ── Reset & Tokens ────────────────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg:          #060b12;
+      --surface:     #0d1825;
+      --surface2:    #111f30;
+      --border:      #1a3347;
+      --border-hi:   #1e5276;
+      --accent:      #00c8e8;
+      --accent-glow: rgba(0,200,232,.18);
+      --accent-dim:  #005068;
+      --green:       #00e5a0;
+      --red:         #ff4d5e;
+      --yellow:      #ffc857;
+      --text:        #dcedf5;
+      --text2:       #7aa4bf;
+      --text3:       #3a6a87;
+      --mono:        'Courier New', Courier, monospace;
+      --sans:        'Segoe UI', system-ui, -apple-system, sans-serif;
+      --r:           10px;
+      --r-sm:        6px;
+      --shadow:      0 4px 24px rgba(0,0,0,.5);
+    }
+
+    html { scroll-behavior: smooth; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      font-size: 15px;
+      line-height: 1.6;
+      min-height: 100vh;
+      /* subtle grid */
+      background-image:
+        linear-gradient(rgba(0,200,232,.025) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(0,200,232,.025) 1px, transparent 1px);
+      background-size: 40px 40px;
+    }
+
+    /* ── Nav ────────────────────────────────────────────────────────── */
+    nav {
+      position: sticky; top: 0; z-index: 100;
+      background: rgba(6,11,18,.92);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+      padding: 0 24px;
+      display: flex; align-items: center; gap: 12px;
+      height: 56px;
+    }
+    .nav-logo {
+      display: flex; align-items: center; gap: 10px;
+      font-size: 20px; font-weight: 700; letter-spacing: .5px;
+      color: var(--accent);
+    }
+    .nav-logo span { color: var(--text); }
+    .nav-badge {
+      margin-left: auto;
+      display: flex; align-items: center; gap: 8px;
+    }
+    .badge {
+      font-size: 11px; font-weight: 600; padding: 3px 9px;
+      border-radius: 20px; border: 1px solid;
+      letter-spacing: .4px; text-transform: uppercase;
+    }
+    .badge-green { color: var(--green);  border-color: var(--green);  background: rgba(0,229,160,.07); }
+    .badge-cyan  { color: var(--accent); border-color: var(--accent); background: var(--accent-glow); }
+
+    /* ── Hero ───────────────────────────────────────────────────────── */
+    .hero {
+      text-align: center;
+      padding: 52px 24px 36px;
+    }
+    .hero h1 {
+      font-size: clamp(26px, 5vw, 42px);
+      font-weight: 800; letter-spacing: -.5px;
+      background: linear-gradient(135deg, var(--accent) 0%, #a78bfa 100%);
+      -webkit-background-clip: text; background-clip: text;
+      -webkit-text-fill-color: transparent;
+      margin-bottom: 12px;
+    }
+    .hero p {
+      color: var(--text2); max-width: 560px; margin: 0 auto 20px;
+      font-size: 15px;
+    }
+    .security-pills {
+      display: flex; flex-wrap: wrap; justify-content: center; gap: 8px;
+    }
+    .pill {
+      font-size: 12px; padding: 4px 12px;
+      border-radius: 20px;
+      border: 1px solid var(--border);
+      color: var(--text2);
+      background: var(--surface);
+    }
+    .pill::before { margin-right: 5px; }
+    .pill-mem::before  { content: "🧠"; }
+    .pill-enc::before  { content: "🔐"; }
+    .pill-log::before  { content: "🚫"; }
+    .pill-wipe::before { content: "♻️"; }
+
+    /* ── Tabs ───────────────────────────────────────────────────────── */
+    .tab-bar {
+      display: flex; justify-content: center; gap: 4px;
+      padding: 0 24px 0;
+      border-bottom: 1px solid var(--border);
+      overflow-x: auto;
+    }
+    .tab-btn {
+      background: none; border: none; cursor: pointer;
+      color: var(--text2); font-size: 14px; font-weight: 600;
+      padding: 10px 22px;
+      border-bottom: 2px solid transparent;
+      transition: color .2s, border-color .2s;
+      white-space: nowrap;
+    }
+    .tab-btn:hover { color: var(--text); }
+    .tab-btn.active {
+      color: var(--accent);
+      border-bottom-color: var(--accent);
+    }
+
+    /* ── Main content ───────────────────────────────────────────────── */
+    main {
+      max-width: 1100px;
+      margin: 0 auto;
+      padding: 32px 20px 60px;
+    }
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    /* ── Grid layout ────────────────────────────────────────────────── */
+    .op-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px;
+    }
+    @media (max-width: 720px) {
+      .op-grid { grid-template-columns: 1fr; }
+    }
+
+    /* ── Cards ──────────────────────────────────────────────────────── */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--r);
+      padding: 24px;
+      box-shadow: var(--shadow);
+    }
+    .card-header {
+      display: flex; align-items: center; gap: 10px;
+      margin-bottom: 20px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--border);
+    }
+    .card-icon {
+      width: 36px; height: 36px;
+      border-radius: var(--r-sm);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 18px;
+      background: var(--accent-glow);
+      border: 1px solid var(--accent-dim);
+    }
+    .card-title { font-size: 16px; font-weight: 700; color: var(--text); }
+    .card-sub   { font-size: 12px; color: var(--text3); margin-top: 1px; }
+
+    /* ── Drop zones ─────────────────────────────────────────────────── */
+    .drop-group { margin-bottom: 14px; }
+    .drop-label {
+      font-size: 11px; font-weight: 600; letter-spacing: .5px;
+      text-transform: uppercase; color: var(--text2);
+      margin-bottom: 6px; display: block;
+    }
+    .drop-zone {
+      border: 2px dashed var(--border);
+      border-radius: var(--r-sm);
+      padding: 18px 16px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color .2s, background .2s;
+      position: relative;
+      overflow: hidden;
+    }
+    .drop-zone:hover, .drop-zone.drag-over {
+      border-color: var(--accent);
+      background: var(--accent-glow);
+    }
+    .drop-zone input[type="file"] {
+      position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%;
+    }
+    .drop-icon { font-size: 22px; margin-bottom: 4px; }
+    .drop-text { font-size: 12px; color: var(--text2); }
+    .drop-name {
+      font-size: 12px; color: var(--green);
+      font-family: var(--mono);
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+      max-width: 100%;
+    }
+
+    /* ── Form fields ────────────────────────────────────────────────── */
+    .field { margin-bottom: 14px; }
+    .field label {
+      font-size: 11px; font-weight: 600; letter-spacing: .5px;
+      text-transform: uppercase; color: var(--text2);
+      display: block; margin-bottom: 6px;
+    }
+    .input-wrap { position: relative; }
+    .field input[type="text"],
+    .field input[type="password"],
+    .field select {
+      width: 100%;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: var(--r-sm);
+      color: var(--text);
+      font-size: 14px; padding: 9px 12px;
+      outline: none;
+      transition: border-color .2s, box-shadow .2s;
+      appearance: none;
+    }
+    .field input:focus,
+    .field select:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-glow);
+    }
+    .pw-toggle {
+      position: absolute; right: 10px; top: 50%;
+      transform: translateY(-50%);
+      background: none; border: none; cursor: pointer;
+      color: var(--text2); font-size: 16px; line-height: 1;
+      padding: 2px;
+    }
+    .pw-toggle:hover { color: var(--text); }
+    .field input[type="password"] { padding-right: 36px; }
+    .field-hint { font-size: 11px; color: var(--text3); margin-top: 4px; }
+
+    /* ── Buttons ────────────────────────────────────────────────────── */
+    .btn {
+      width: 100%; padding: 11px 18px;
+      border: none; border-radius: var(--r-sm);
+      font-size: 14px; font-weight: 700; letter-spacing: .3px;
+      cursor: pointer; transition: opacity .15s, transform .1s;
+      display: flex; align-items: center; justify-content: center; gap: 8px;
+    }
+    .btn:active { transform: scale(.98); }
+    .btn:disabled { opacity: .5; cursor: not-allowed; transform: none; }
+    .btn-primary {
+      background: linear-gradient(135deg, #005a73, #008fa8);
+      color: #fff;
+      border: 1px solid var(--accent-dim);
+    }
+    .btn-primary:hover:not(:disabled) {
+      background: linear-gradient(135deg, #006b8a, #00a8c7);
+    }
+    .btn-decode {
+      background: linear-gradient(135deg, #2d1060, #4a18a0);
+      color: #fff;
+      border: 1px solid #3d1a80;
+    }
+    .btn-decode:hover:not(:disabled) {
+      background: linear-gradient(135deg, #3a1478, #5a20bf);
+    }
+    .btn-cap {
+      background: linear-gradient(135deg, #0d3320, #155232);
+      color: #fff;
+      border: 1px solid #1a6e3a;
+    }
+    .btn-cap:hover:not(:disabled) {
+      background: linear-gradient(135deg, #134028, #1c6840);
+    }
+
+    /* ── Spinner ────────────────────────────────────────────────────── */
+    .spinner {
+      width: 16px; height: 16px;
+      border: 2px solid rgba(255,255,255,.3);
+      border-top-color: #fff;
+      border-radius: 50%;
+      animation: spin .7s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── Status messages ────────────────────────────────────────────── */
+    .status {
+      margin-top: 12px; padding: 10px 14px;
+      border-radius: var(--r-sm); font-size: 13px;
+      display: none; align-items: flex-start; gap: 8px;
+    }
+    .status.show { display: flex; }
+    .status-icon { flex-shrink: 0; font-size: 15px; }
+    .status-ok   { background: rgba(0,229,160,.08); border: 1px solid rgba(0,229,160,.25); color: var(--green); }
+    .status-err  { background: rgba(255,77,94,.08);  border: 1px solid rgba(255,77,94,.25);  color: var(--red); }
+    .status-info { background: rgba(0,200,232,.08);  border: 1px solid var(--accent-dim);     color: var(--accent); }
+
+    /* ── Capacity panel ─────────────────────────────────────────────── */
+    .cap-card { max-width: 560px; margin: 0 auto; }
+    .cap-table {
+      width: 100%; border-collapse: collapse;
+      font-size: 14px; margin-top: 16px;
+    }
+    .cap-table th {
+      text-align: left; padding: 8px 14px;
+      font-size: 11px; font-weight: 700;
+      text-transform: uppercase; letter-spacing: .5px;
+      color: var(--text2);
+      border-bottom: 1px solid var(--border);
+    }
+    .cap-table td {
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border);
+      font-family: var(--mono);
+      color: var(--text);
+    }
+    .cap-table tr:last-child td { border-bottom: none; }
+    .cap-table tr:hover td { background: var(--surface2); }
+    .cap-table td:last-child { color: var(--green); }
+    .cap-filename {
+      font-family: var(--mono); font-size: 13px;
+      color: var(--accent); margin-bottom: 4px;
+      word-break: break-all;
+    }
+
+    /* ── Section heading ────────────────────────────────────────────── */
+    .section-title {
+      font-size: 12px; font-weight: 700;
+      text-transform: uppercase; letter-spacing: 1px;
+      color: var(--text3); margin-bottom: 16px;
+    }
+
+    /* ── Footer ─────────────────────────────────────────────────────── */
+    footer {
+      text-align: center; padding: 24px;
+      border-top: 1px solid var(--border);
+      color: var(--text3); font-size: 12px;
+    }
+    footer a { color: var(--text2); text-decoration: none; }
+    footer a:hover { color: var(--accent); }
+    .footer-grid {
+      display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 24px;
+      margin-bottom: 10px;
+    }
+  </style>
+</head>
+<body>
+
+<!-- ── Navigation ──────────────────────────────────────────────────────────── -->
+<nav>
+  <div class="nav-logo">🔐 <span>Stega</span>Vault</div>
+  <div class="nav-badge">
+    <span class="badge badge-green">No Storage</span>
+    <span class="badge badge-cyan">AES-256-GCM</span>
+  </div>
+</nav>
+
+<!-- ── Hero ────────────────────────────────────────────────────────────────── -->
+<div class="hero">
+  <h1>Forensic Steganography Toolkit</h1>
+  <p>Hide encrypted data inside images, audio, and video files.
+     All processing runs server-side in isolated memory — nothing is ever saved to disk.</p>
+  <div class="security-pills">
+    <span class="pill pill-mem">In-memory processing</span>
+    <span class="pill pill-enc">AES-256-GCM encryption</span>
+    <span class="pill pill-log">Zero data logging</span>
+    <span class="pill pill-wipe">Temp files wiped instantly</span>
+  </div>
+</div>
+
+<!-- ── Tabs ─────────────────────────────────────────────────────────────────── -->
+<div class="tab-bar">
+  <button class="tab-btn active" data-tab="image">🖼&nbsp; Image</button>
+  <button class="tab-btn"        data-tab="audio">🎵&nbsp; Audio</button>
+  <button class="tab-btn"        data-tab="video">🎬&nbsp; Video</button>
+  <button class="tab-btn"        data-tab="capacity">📊&nbsp; Capacity</button>
+</div>
+
+<main>
+
+  <!-- ════════════ IMAGE ════════════ -->
+  <div id="tab-image" class="tab-panel active">
+    <div class="op-grid">
+
+      <!-- Encode -->
+      <div class="card">
+        <div class="card-header">
+          <div class="card-icon">📥</div>
+          <div>
+            <div class="card-title">Encode</div>
+            <div class="card-sub">Hide data inside an image</div>
+          </div>
+        </div>
+
+        <form id="img-enc-form">
+          <div class="drop-group">
+            <span class="drop-label">Carrier image</span>
+            <div class="drop-zone" id="dz-img-enc-carrier">
+              <input type="file" name="carrier" id="img-enc-carrier"
+                     accept=".png,.bmp,.jpg,.jpeg,.tiff,.tif,.webp" required>
+              <div class="drop-icon">🖼</div>
+              <div class="drop-text">PNG, BMP, TIFF, JPEG, WEBP</div>
+              <div class="drop-name" id="img-enc-carrier-name"></div>
+            </div>
+          </div>
+
+          <div class="drop-group">
+            <span class="drop-label">Message / secret file</span>
+            <div class="drop-zone" id="dz-img-enc-message">
+              <input type="file" name="message" id="img-enc-message" required>
+              <div class="drop-icon">📄</div>
+              <div class="drop-text">Any file type · max 20 MB</div>
+              <div class="drop-name" id="img-enc-message-name"></div>
+            </div>
+          </div>
+
+          <div class="field">
+            <label>Password (optional — enables AES-256-GCM)</label>
+            <div class="input-wrap">
+              <input type="password" name="password" id="img-enc-pw"
+                     placeholder="Leave blank for no encryption" autocomplete="new-password">
+              <button type="button" class="pw-toggle" data-target="img-enc-pw">👁</button>
+            </div>
+          </div>
+
+          <div class="field">
+            <label>LSB Bits <span style="color:var(--text3)">(1 = least visible · 4 = most capacity)</span></label>
+            <select name="lsb_bits" id="img-enc-lsb">
+              <option value="1" selected>1 bit  — max stealth</option>
+              <option value="2">2 bits — balanced</option>
+              <option value="3">3 bits — high capacity</option>
+              <option value="4">4 bits — max capacity</option>
+            </select>
+          </div>
+
+          <button type="submit" class="btn btn-primary" id="img-enc-btn">
+            <span>🔒 Encode &amp; Download</span>
+          </button>
+          <div class="status" id="img-enc-status"></div>
+        </form>
+      </div>
+
+      <!-- Decode -->
+      <div class="card">
+        <div class="card-header">
+          <div class="card-icon">📤</div>
+          <div>
+            <div class="card-title">Decode</div>
+            <div class="card-sub">Recover hidden data from an image</div>
+          </div>
+        </div>
+
+        <form id="img-dec-form">
+          <div class="drop-group">
+            <span class="drop-label">Stego image</span>
+            <div class="drop-zone" id="dz-img-dec-stego">
+              <input type="file" name="stego" id="img-dec-stego"
+                     accept=".png,.bmp,.jpg,.jpeg,.tiff,.tif,.webp" required>
+              <div class="drop-icon">🖼</div>
+              <div class="drop-text">The image containing hidden data</div>
+              <div class="drop-name" id="img-dec-stego-name"></div>
+            </div>
+          </div>
+
+          <div class="field">
+            <label>Password</label>
+            <div class="input-wrap">
+              <input type="password" name="password" id="img-dec-pw"
+                     placeholder="Required if payload was encrypted" autocomplete="current-password">
+              <button type="button" class="pw-toggle" data-target="img-dec-pw">👁</button>
+            </div>
+          </div>
+
+          <div class="field">
+            <label>LSB Bits <span style="color:var(--text3)">(must match encoding value)</span></label>
+            <select name="lsb_bits" id="img-dec-lsb">
+              <option value="1" selected>1</option>
+              <option value="2">2</option>
+              <option value="3">3</option>
+              <option value="4">4</option>
+            </select>
+          </div>
+
+          <button type="submit" class="btn btn-decode" id="img-dec-btn">
+            <span>🔍 Decode &amp; Download</span>
+          </button>
+          <div class="status" id="img-dec-status"></div>
+        </form>
+      </div>
+
+    </div><!-- /op-grid -->
+  </div><!-- /tab-image -->
+
+
+  <!-- ════════════ AUDIO ════════════ -->
+  <div id="tab-audio" class="tab-panel">
+    <div class="op-grid">
+
+      <!-- Encode -->
+      <div class="card">
+        <div class="card-header">
+          <div class="card-icon">📥</div>
+          <div>
+            <div class="card-title">Encode</div>
+            <div class="card-sub">Hide data inside a WAV audio file</div>
+          </div>
+        </div>
+
+        <form id="aud-enc-form">
+          <div class="drop-group">
+            <span class="drop-label">Carrier WAV file</span>
+            <div class="drop-zone">
+              <input type="file" name="carrier" id="aud-enc-carrier" accept=".wav" required>
+              <div class="drop-icon">🎵</div>
+              <div class="drop-text">WAV only (8-bit, 16-bit, or 32-bit PCM)</div>
+              <div class="drop-name" id="aud-enc-carrier-name"></div>
+            </div>
+          </div>
+
+          <div class="drop-group">
+            <span class="drop-label">Message / secret file</span>
+            <div class="drop-zone">
+              <input type="file" name="message" id="aud-enc-message" required>
+              <div class="drop-icon">📄</div>
+              <div class="drop-text">Any file type · max 20 MB</div>
+              <div class="drop-name" id="aud-enc-message-name"></div>
+            </div>
+          </div>
+
+          <div class="field">
+            <label>Password (optional)</label>
+            <div class="input-wrap">
+              <input type="password" name="password" id="aud-enc-pw"
+                     placeholder="Leave blank for no encryption" autocomplete="new-password">
+              <button type="button" class="pw-toggle" data-target="aud-enc-pw">👁</button>
+            </div>
+          </div>
+
+          <div class="field">
+            <label>LSB Bits</label>
+            <select name="lsb_bits">
+              <option value="1" selected>1 bit  — inaudible distortion</option>
+              <option value="2">2 bits — doubled capacity</option>
+            </select>
+          </div>
+
+          <button type="submit" class="btn btn-primary">
+            <span>🔒 Encode &amp; Download</span>
+          </button>
+          <div class="status" id="aud-enc-status"></div>
+        </form>
+      </div>
+
+      <!-- Decode -->
+      <div class="card">
+        <div class="card-header">
+          <div class="card-icon">📤</div>
+          <div>
+            <div class="card-title">Decode</div>
+            <div class="card-sub">Recover hidden data from a WAV file</div>
+          </div>
+        </div>
+
+        <form id="aud-dec-form">
+          <div class="drop-group">
+            <span class="drop-label">Stego WAV file</span>
+            <div class="drop-zone">
+              <input type="file" name="stego" accept=".wav" required>
+              <div class="drop-icon">🎵</div>
+              <div class="drop-text">The WAV file containing hidden data</div>
+              <div class="drop-name" id="aud-dec-stego-name"></div>
+            </div>
+          </div>
+
+          <div class="field">
+            <label>Password</label>
+            <div class="input-wrap">
+              <input type="password" name="password" id="aud-dec-pw"
+                     placeholder="Required if payload was encrypted" autocomplete="current-password">
+              <button type="button" class="pw-toggle" data-target="aud-dec-pw">👁</button>
+            </div>
+          </div>
+
+          <div class="field">
+            <label>LSB Bits</label>
+            <select name="lsb_bits">
+              <option value="1" selected>1</option>
+              <option value="2">2</option>
+            </select>
+          </div>
+
+          <button type="submit" class="btn btn-decode">
+            <span>🔍 Decode &amp; Download</span>
+          </button>
+          <div class="status" id="aud-dec-status"></div>
+        </form>
+      </div>
+
+    </div>
+  </div><!-- /tab-audio -->
+
+
+  <!-- ════════════ VIDEO ════════════ -->
+  <div id="tab-video" class="tab-panel">
+    <div class="op-grid">
+
+      <!-- Encode -->
+      <div class="card">
+        <div class="card-header">
+          <div class="card-icon">📥</div>
+          <div>
+            <div class="card-title">Encode</div>
+            <div class="card-sub">Hide data in video frames (→ lossless FFV1/MKV)</div>
+          </div>
+        </div>
+
+        <form id="vid-enc-form">
+          <div class="drop-group">
+            <span class="drop-label">Carrier video</span>
+            <div class="drop-zone">
+              <input type="file" name="carrier"
+                     accept=".mp4,.avi,.mkv,.mov,.flv,.wmv,.webm" required>
+              <div class="drop-icon">🎬</div>
+              <div class="drop-text">MP4, AVI, MKV, MOV, WebM, etc.</div>
+              <div class="drop-name" id="vid-enc-carrier-name"></div>
+            </div>
+          </div>
+
+          <div class="drop-group">
+            <span class="drop-label">Message / secret file</span>
+            <div class="drop-zone">
+              <input type="file" name="message" required>
+              <div class="drop-icon">📄</div>
+              <div class="drop-text">Any file type · max 20 MB</div>
+              <div class="drop-name" id="vid-enc-message-name"></div>
+            </div>
+          </div>
+
+          <div class="field">
+            <label>Password (optional)</label>
+            <div class="input-wrap">
+              <input type="password" name="password" id="vid-enc-pw"
+                     placeholder="Leave blank for no encryption" autocomplete="new-password">
+              <button type="button" class="pw-toggle" data-target="vid-enc-pw">👁</button>
+            </div>
+          </div>
+
+          <div class="field">
+            <label>LSB Bits</label>
+            <select name="lsb_bits">
+              <option value="1" selected>1 bit</option>
+              <option value="2">2 bits</option>
+            </select>
+            <div class="field-hint">⚠ Output is always lossless MKV — re-encoding to H.264 will destroy hidden data.</div>
+          </div>
+
+          <button type="submit" class="btn btn-primary" id="vid-enc-btn">
+            <span>🔒 Encode &amp; Download</span>
+          </button>
+          <div class="status" id="vid-enc-status"></div>
+        </form>
+      </div>
+
+      <!-- Decode -->
+      <div class="card">
+        <div class="card-header">
+          <div class="card-icon">📤</div>
+          <div>
+            <div class="card-title">Decode</div>
+            <div class="card-sub">Recover hidden data from a stego video</div>
+          </div>
+        </div>
+
+        <form id="vid-dec-form">
+          <div class="drop-group">
+            <span class="drop-label">Stego video (MKV/FFV1)</span>
+            <div class="drop-zone">
+              <input type="file" name="stego"
+                     accept=".mkv,.mp4,.avi,.mov,.webm" required>
+              <div class="drop-icon">🎬</div>
+              <div class="drop-text">The video containing hidden data</div>
+              <div class="drop-name" id="vid-dec-stego-name"></div>
+            </div>
+          </div>
+
+          <div class="field">
+            <label>Password</label>
+            <div class="input-wrap">
+              <input type="password" name="password" id="vid-dec-pw"
+                     placeholder="Required if payload was encrypted" autocomplete="current-password">
+              <button type="button" class="pw-toggle" data-target="vid-dec-pw">👁</button>
+            </div>
+          </div>
+
+          <div class="field">
+            <label>LSB Bits</label>
+            <select name="lsb_bits">
+              <option value="1" selected>1</option>
+              <option value="2">2</option>
+            </select>
+          </div>
+
+          <button type="submit" class="btn btn-decode" id="vid-dec-btn">
+            <span>🔍 Decode &amp; Download</span>
+          </button>
+          <div class="status" id="vid-dec-status"></div>
+        </form>
+      </div>
+
+    </div>
+  </div><!-- /tab-video -->
+
+
+  <!-- ════════════ CAPACITY ════════════ -->
+  <div id="tab-capacity" class="tab-panel">
+    <div class="cap-card">
+      <div class="card">
+        <div class="card-header">
+          <div class="card-icon">📊</div>
+          <div>
+            <div class="card-title">Capacity Analyser</div>
+            <div class="card-sub">Check how much data a carrier can hold</div>
+          </div>
+        </div>
+
+        <form id="cap-form">
+          <div class="drop-group">
+            <span class="drop-label">Carrier file</span>
+            <div class="drop-zone">
+              <input type="file" name="carrier" required>
+              <div class="drop-icon">📁</div>
+              <div class="drop-text">Image, WAV audio, or video file</div>
+              <div class="drop-name" id="cap-carrier-name"></div>
+            </div>
+          </div>
+
+          <button type="submit" class="btn btn-cap">
+            <span>📐 Analyse Capacity</span>
+          </button>
+          <div class="status" id="cap-status"></div>
+        </form>
+
+        <div id="cap-result" style="display:none; margin-top:20px;">
+          <div class="cap-filename" id="cap-filename"></div>
+          <div style="font-size:12px; color:var(--text2); margin-bottom:2px;" id="cap-kind"></div>
+          <table class="cap-table">
+            <thead>
+              <tr>
+                <th>LSB Bits</th>
+                <th>Invisibility</th>
+                <th>Capacity</th>
+              </tr>
+            </thead>
+            <tbody id="cap-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div><!-- /tab-capacity -->
+
+</main>
+
+<!-- ── Footer ───────────────────────────────────────────────────────────────── -->
+<footer>
+  <div class="footer-grid">
+    <span>🧠 In-memory processing — nothing written to disk</span>
+    <span>🔐 AES-256-GCM · PBKDF2-SHA256 (600k rounds)</span>
+    <span>🚫 No logs · No sessions · No cookies</span>
+    <span>♻️ Temp files destroyed after every request</span>
+  </div>
+  <div>StegaVault v1.0 &nbsp;·&nbsp;
+    <a href="https://github.com/marez8505/stegavault" target="_blank" rel="noopener">GitHub</a>
+    &nbsp;·&nbsp; MIT License
+  </div>
+</footer>
+
+
+<script>
+/* ════════════════════════════════════════════════════════════════════
+   StegaVault Web — Client JavaScript
+   ════════════════════════════════════════════════════════════════════ */
+
+// ── Tab switching ─────────────────────────────────────────────────────────────
+document.querySelectorAll('.tab-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById('tab-' + btn.dataset.tab).classList.add('active');
+  });
+});
+
+// ── Password visibility toggle ────────────────────────────────────────────────
+document.querySelectorAll('.pw-toggle').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const inp = document.getElementById(btn.dataset.target);
+    if (!inp) return;
+    const show = inp.type === 'password';
+    inp.type = show ? 'text' : 'password';
+    btn.textContent = show ? '🙈' : '👁';
+  });
+});
+
+// ── Drop-zone UX ─────────────────────────────────────────────────────────────
+document.querySelectorAll('.drop-zone').forEach(zone => {
+  const input   = zone.querySelector('input[type="file"]');
+  const nameEl  = zone.querySelector('.drop-name');
+  const textEl  = zone.querySelector('.drop-text');
+  const iconEl  = zone.querySelector('.drop-icon');
+
+  if (!input) return;
+
+  const showFile = file => {
+    if (!file) return;
+    if (nameEl) nameEl.textContent = file.name + '  (' + fmtBytes(file.size) + ')';
+    if (textEl) textEl.style.display = 'none';
+    if (iconEl) iconEl.textContent = '✅';
+  };
+
+  input.addEventListener('change', () => {
+    if (input.files[0]) showFile(input.files[0]);
+  });
+
+  zone.addEventListener('dragover', e => {
+    e.preventDefault();
+    zone.classList.add('drag-over');
+  });
+  zone.addEventListener('dragleave', () => zone.classList.remove('drag-over'));
+  zone.addEventListener('drop', e => {
+    e.preventDefault();
+    zone.classList.remove('drag-over');
+    const files = e.dataTransfer.files;
+    if (files.length) {
+      // Set files on the input
+      const dt = new DataTransfer();
+      dt.items.add(files[0]);
+      input.files = dt.files;
+      showFile(files[0]);
+    }
+  });
+});
+
+// ── Utility: format bytes ─────────────────────────────────────────────────────
+function fmtBytes(n) {
+  const units = ['B','KB','MB','GB'];
+  let i = 0;
+  while (n >= 1024 && i < units.length - 1) { n /= 1024; i++; }
+  return n.toFixed(1) + ' ' + units[i];
+}
+
+// ── Status helpers ────────────────────────────────────────────────────────────
+function setStatus(id, type, icon, msg) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.className = 'status show status-' + type;
+  el.innerHTML = `<span class="status-icon">${icon}</span><span>${msg}</span>`;
+}
+function clearStatus(id) {
+  const el = document.getElementById(id);
+  if (el) { el.className = 'status'; el.innerHTML = ''; }
+}
+
+// ── Button loading state ──────────────────────────────────────────────────────
+function setBusy(btn, busy, label) {
+  btn.disabled = busy;
+  if (busy) {
+    btn.innerHTML = '<div class="spinner"></div><span>Processing…</span>';
+  } else {
+    btn.innerHTML = '<span>' + label + '</span>';
+  }
+}
+
+// ── Generic file-download fetch ───────────────────────────────────────────────
+async function submitFileForm({ form, endpoint, statusId, btn, btnLabel, videoNote }) {
+  clearStatus(statusId);
+  setBusy(btn, true, btnLabel);
+
+  if (videoNote) {
+    setStatus(statusId, 'info', 'ℹ️',
+      'Video processing may take 1–3 minutes depending on file size. Please wait…');
+  }
+
+  const fd = new FormData(form);
+  const controller = new AbortController();
+  // 10-minute timeout for large video operations
+  const timeout = setTimeout(() => controller.abort(), 10 * 60 * 1000);
+
+  try {
+    const res = await fetch(endpoint, {
+      method: 'POST',
+      body: fd,
+      credentials: 'same-origin',
+      signal: controller.signal,
+    });
+    clearTimeout(timeout);
+
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({ error: 'Server error — status ' + res.status }));
+      setStatus(statusId, 'err', '❌', err.error || 'Operation failed.');
+      return;
+    }
+
+    // Determine download filename from Content-Disposition header
+    let filename = 'stegavault_result';
+    const cd = res.headers.get('Content-Disposition');
+    if (cd) {
+      const m = cd.match(/filename="?([^";]+)"?/);
+      if (m) filename = m[1];
+    }
+
+    const blob = await res.blob();
+    const url  = URL.createObjectURL(blob);
+    const a    = document.createElement('a');
+    a.href     = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 8000);
+
+    setStatus(statusId, 'ok', '✅',
+      'Done! <strong>' + filename + '</strong> (' + fmtBytes(blob.size) + ') saved to your downloads.');
+
+  } catch (err) {
+    clearTimeout(timeout);
+    if (err.name === 'AbortError') {
+      setStatus(statusId, 'err', '⏱', 'Request timed out (10 min). Try a smaller file.');
+    } else {
+      setStatus(statusId, 'err', '❌', err.message || 'Network error.');
+    }
+  } finally {
+    setBusy(btn, false, btnLabel);
+  }
+}
+
+// ── Wire up all forms ─────────────────────────────────────────────────────────
+const FORMS = [
+  { id: 'img-enc-form', ep: '/api/image/encode',  sid: 'img-enc-status', btnId: 'img-enc-btn', lbl: '🔒 Encode &amp; Download' },
+  { id: 'img-dec-form', ep: '/api/image/decode',  sid: 'img-dec-status', btnId: 'img-dec-btn', lbl: '🔍 Decode &amp; Download' },
+  { id: 'aud-enc-form', ep: '/api/audio/encode',  sid: 'aud-enc-status', lbl: '🔒 Encode &amp; Download' },
+  { id: 'aud-dec-form', ep: '/api/audio/decode',  sid: 'aud-dec-status', lbl: '🔍 Decode &amp; Download' },
+  { id: 'vid-enc-form', ep: '/api/video/encode',  sid: 'vid-enc-status', btnId: 'vid-enc-btn', lbl: '🔒 Encode &amp; Download', video: true },
+  { id: 'vid-dec-form', ep: '/api/video/decode',  sid: 'vid-dec-status', btnId: 'vid-dec-btn', lbl: '🔍 Decode &amp; Download', video: true },
+];
+
+FORMS.forEach(({ id, ep, sid, btnId, lbl, video }) => {
+  const form = document.getElementById(id);
+  if (!form) return;
+  form.addEventListener('submit', async e => {
+    e.preventDefault();
+    const btn = btnId ? document.getElementById(btnId) : form.querySelector('button[type="submit"]');
+    await submitFileForm({
+      form, endpoint: ep, statusId: sid, btn, btnLabel: lbl, videoNote: video
+    });
+  });
+});
+
+// ── Capacity form ─────────────────────────────────────────────────────────────
+const STEALTH = ['Max stealth', 'Balanced', 'High capacity', 'Max capacity'];
+
+document.getElementById('cap-form').addEventListener('submit', async e => {
+  e.preventDefault();
+  const form   = e.target;
+  const btn    = form.querySelector('button[type="submit"]');
+  const sid    = 'cap-status';
+  const result = document.getElementById('cap-result');
+
+  result.style.display = 'none';
+  clearStatus(sid);
+  setBusy(btn, true, '📐 Analyse Capacity');
+
+  try {
+    const fd = new FormData(form);
+    // Run capacity at all lsb_bits values (server handles this now)
+    fd.set('lsb_bits', '1');
+
+    const res = await fetch('/api/capacity', {
+      method: 'POST', body: fd, credentials: 'same-origin'
+    });
+
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({ error: 'Server error' }));
+      setStatus(sid, 'err', '❌', err.error || 'Capacity check failed.');
+      return;
+    }
+
+    const data = await res.json();
+    document.getElementById('cap-filename').textContent = data.filename;
+    document.getElementById('cap-kind').textContent     = data.kind + ' file';
+
+    const tbody = document.getElementById('cap-tbody');
+    tbody.innerHTML = '';
+    data.table.forEach((row, i) => {
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td>${row.lsb_bits} bit${row.lsb_bits > 1 ? 's' : ''}</td>
+        <td style="color:var(--text2)">${STEALTH[i] || ''}</td>
+        <td>${row.human}</td>`;
+      tbody.appendChild(tr);
+    });
+
+    result.style.display = 'block';
+    setStatus(sid, 'ok', '✅', 'Analysis complete for <strong>' + data.filename + '</strong>');
+
+  } catch (err) {
+    setStatus(sid, 'err', '❌', err.message || 'Network error.');
+  } finally {
+    setBusy(btn, false, '📐 Analyse Capacity');
+  }
+});
+</script>
+</body>
+</html>
