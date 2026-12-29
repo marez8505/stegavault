@@ -100,6 +100,5 @@ class TestImageEncodeDecode:
             carrier = _make_png(150, 100, os.path.join(tmp, "carrier.png"))
             stego   = os.path.join(tmp, "stego.png")
             ImageSteganography.encode(carrier, b"size check", stego)
-            c_img = Image.open(carrier)
-            s_img = Image.open(stego)
-            assert c_img.size == s_img.size
+            with Image.open(carrier) as c_img, Image.open(stego) as s_img:
+                assert c_img.size == s_img.size
